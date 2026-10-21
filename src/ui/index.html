@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' data:; img-src 'self' data: file:; media-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self';" />
+  <title>Podium Podcast Studio</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">◈</div>
+        <div>
+          <h1>Podium Podcast Studio</h1>
+          <p class="subtitle">Offline FFmpeg Assembly · Content Splitter · ID3 &amp; Podcasting 2.0 Chapters · Silence Trim · Local Whisper Show Notes</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="btn-load-demo" class="btn btn-secondary" title="Generate and load synthetic multi-format sample files to test the full pipeline">
+          ✦ Load Sample Fixtures
+        </button>
+        <!-- Declarative Invoker Command per modern-web-guidance (declarative-dialog-popover-control) -->
+        <button type="button" id="btn-open-settings" class="btn btn-secondary" commandfor="settings-dialog" command="show-modal">
+          &#x2699;&#xFE0E; Show Settings
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Two-Column Workspace -->
+    <main class="workspace">
+      <!-- Left Column: Vertical Playback Timeline + Chapter Markers -->
+      <section class="panel timeline-panel" aria-labelledby="timeline-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="timeline-heading">Playback Timeline</h2>
+            <p class="panel-caption">Top-to-bottom playback order · Split content to insert midrolls · 30 ms crossfades</p>
+          </div>
+          <div class="timeline-toolbar">
+            <button type="button" id="btn-pick-content" class="btn btn-outline btn-sm">
+              + Choose Episode Content
+            </button>
+            <button type="button" id="btn-add-ad" class="btn btn-outline btn-sm">
+              + Insert Ad Break
+            </button>
+          </div>
+        </div>
+
+        <!-- Global Dropzone & Segment List -->
+        <div id="timeline-dropzone" class="timeline-container" aria-label="Podcast segment timeline">
+          <div id="timeline-list" class="timeline-list"></div>
+          <div class="drop-hint">
+            Drag &amp; drop audio files (MP3, WAV, M4A/AAC, FLAC, OGG, Opus) onto a slot or anywhere here. Click <strong>&#x2702;&#xFE0E; Split for Midroll</strong> on any Content row to split it and drop an ad between parts.
+          </div>
+        </div>
+
+        <!-- Chapter Markers Card (ID3v2.3 CHAP/CTOC + Podcasting 2.0 JSON) -->
+        <div class="chapters-section">
+          <div class="chapters-header">
+            <div>
+              <h3>§ Chapter Markers <span id="chapters-count-badge" class="spec-pill">0 chapters</span></h3>
+              <p class="panel-caption">Embedded as MP3 ID3v2.3 chapters + exported as Podcasting 2.0 <code>.chapters.json</code></p>
+            </div>
+            <div class="chapters-actions">
+              <button type="button" id="btn-auto-chapters" class="btn btn-outline btn-xs" title="Automatically generate chapters from timeline segments and midroll splits">
+                ✦ Auto-Generate from Timeline
+              </button>
+              <button type="button" id="btn-clear-chapters" class="btn btn-ghost btn-xs">
+                Clear All
+              </button>
+            </div>
+          </div>
+
+          <!-- Chapter Dropper Bar with Brand-Consistent Range Slider (modern-web-guidance: slider) -->
+          <div class="chapter-dropper-bar">
+            <div class="chapter-slider-row">
+              <label for="chapter-slider" class="slider-label">
+                Position: <strong id="chapter-slider-readout">00:00</strong>
+              </label>
+              <input
+                type="range"
+                id="chapter-slider"
+                class="brand-slider"
+                min="0"
+                max="600"
+                step="0.5"
+                value="0"
+                aria-valuetext="00:00"
+              />
+            </div>
+            <div class="chapter-inputs-row">
+              <input type="text" id="new-chapter-time" class="chapter-time-input" placeholder="00:00" title="Chapter start time (MM:SS or HH:MM:SS)" />
+              <input type="text" id="new-chapter-title" class="chapter-title-input" placeholder="Chapter title (e.g., Act I: The Lucky Horseshoe)" />
+              <input type="text" id="new-chapter-url" class="chapter-url-input" placeholder="Optional link URL" />
+              <button type="button" id="btn-add-chapter" class="btn btn-secondary btn-sm">
+                + Drop Chapter
+              </button>
+            </div>
+          </div>
+
+          <div id="chapters-list" class="chapters-list"></div>
+        </div>
+
+        <!-- Inline Validation / Warning Banner -->
+        <div id="timeline-alerts" class="alerts-stack" aria-live="polite"></div>
+
+        <!-- Segment Audio Preview Bar -->
+        <div id="preview-bar" class="preview-bar hidden">
+          <div class="preview-info">
+            <span class="preview-badge">Previewing</span>
+            <strong id="preview-filename">—</strong>
+          </div>
+          <audio id="segment-audio-player" controls preload="metadata"></audio>
+          <button type="button" id="btn-stop-preview" class="btn btn-ghost btn-sm">Close</button>
+        </div>
+      </section>
+
+      <!-- Right Column: Export & Mastering Panel + Result Panel -->
+      <aside class="sidebar-column">
+        <section class="panel export-panel" aria-labelledby="export-heading">
+          <div class="panel-header">
+            <h2 id="export-heading">Export &amp; Mastering</h2>
+            <span class="spec-pill">-16 LUFS · -1.0 dBTP · 44.1 kHz</span>
+          </div>
+
+          <form id="export-form" novalidate>
+            <!-- Required Episode Title with :user-invalid per modern-web-guidance (required-field-feedback) -->
+            <div class="form-field">
+              <label for="episode-title">Episode Title <span class="req-star" aria-hidden="true">*</span></label>
+              <input
+                type="text"
+                id="episode-title"
+                name="episode-title"
+                required
+                placeholder="e.g., Ep 1 — The Lucky Horseshoe"
+                aria-errormessage="title-error"
+              />
+              <div id="title-error" class="error-msg">
+                <span aria-hidden="true">✕</span> Episode title is required before exporting.
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-field">
+                <label for="episode-track">Episode # <span class="opt-tag">(optional)</span></label>
+                <input type="text" id="episode-track" placeholder="e.g., 1" />
+              </div>
+              <div class="form-field">
+                <label for="episode-date">Release Date <span class="opt-tag">(optional)</span></label>
+                <input type="date" id="episode-date" />
+              </div>
+            </div>
+
+            <!-- Show Metadata Preview (from Settings) -->
+            <div class="metadata-summary-box">
+              <div>
+                <span class="meta-label">Show / Artist &amp; Album:</span>
+                <strong id="summary-show-name">The Wee Dreamtalker</strong>
+              </div>
+              <div>
+                <span class="meta-label">Genre:</span>
+                <strong>Podcast (ID3v2.3)</strong>
+              </div>
+            </div>
+
+            <!-- Encoding Profile Selector (§7) -->
+            <fieldset class="profile-fieldset">
+              <legend>Encoding Profile (CBR libmp3lame)</legend>
+              <div class="profile-cards">
+                <label class="profile-card" id="card-mono">
+                  <input type="radio" name="encoding-profile" value="mono_speech" checked />
+                  <div class="profile-card-body">
+                    <div class="profile-title">Mono Speech</div>
+                    <div class="profile-desc">1 ch · Speech-only podcasts</div>
+                  </div>
+                </label>
+                <label class="profile-card" id="card-stereo">
+                  <input type="radio" name="encoding-profile" value="stereo_music" />
+                  <div class="profile-card-body">
+                    <div class="profile-title">Stereo / Music</div>
+                    <div class="profile-desc">2 ch · Stereo or music-heavy</div>
+                  </div>
+                </label>
+              </div>
+
+              <div class="form-field bitrate-row">
+                <label for="bitrate-select">CBR Bit Rate</label>
+                <select id="bitrate-select"></select>
+              </div>
+            </fieldset>
+
+            <!-- Silence Trimming & Local Whisper AI Options -->
+            <fieldset class="profile-fieldset">
+              <legend>Silence Trimming &amp; Local Whisper AI</legend>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="chk-silence-trim" />
+                <div>
+                  <div class="checkbox-title">⊘ Trim Long Pauses &amp; Dead Air (<code>silenceremove</code>)</div>
+                  <div class="checkbox-desc">Shortens long dead-air gaps in Content while preserving natural breath pauses</div>
+                </div>
+              </label>
+
+              <div id="silence-settings-box" class="silence-settings-box hidden">
+                <div>
+                  <label for="silence-threshold">Threshold (dB)</label>
+                  <input type="number" id="silence-threshold" value="-45" min="-65" max="-25" step="1" />
+                </div>
+                <div>
+                  <label for="silence-min-dur">Min Pause (s)</label>
+                  <input type="number" id="silence-min-dur" value="0.6" min="0.2" max="5.0" step="0.1" />
+                </div>
+                <div>
+                  <label for="silence-keep-dur">Keep Breath (s)</label>
+                  <input type="number" id="silence-keep-dur" value="0.2" min="0.05" max="1.5" step="0.05" />
+                </div>
+              </div>
+
+              <label class="checkbox-row" style="margin-top:8px;">
+                <input type="checkbox" id="chk-transcribe" checked />
+                <div>
+                  <div class="checkbox-title">≡ Local Whisper Transcript (<code>.srt</code> + <code>.vtt</code>) &amp; Show Notes</div>
+                  <div class="checkbox-desc">Runs offline <code>whisper.cpp</code> on mastered audio to draft show notes &amp; captions</div>
+                </div>
+              </label>
+            </fieldset>
+
+            <!-- Cover Art Picker (§8) -->
+            <div class="form-field">
+              <label>Episode Cover Art <span class="opt-tag">(JPG / PNG front cover)</span></label>
+              <div class="cover-picker-box">
+                <div id="cover-thumb" class="cover-thumb" aria-label="Cover art preview">
+                  <span>No Art</span>
+                </div>
+                <div class="cover-details">
+                  <div id="cover-filename" class="cover-filename">Using show default cover (none set)</div>
+                  <div id="cover-status" class="cover-status">Text tags only if omitted</div>
+                  <div class="cover-buttons">
+                    <button type="button" id="btn-pick-episode-cover" class="btn btn-outline btn-xs">
+                      Choose Override...
+                    </button>
+                    <button type="button" id="btn-reset-episode-cover" class="btn btn-ghost btn-xs">
+                      Use Default
+                    </button>
+                    <button type="button" id="btn-clear-cover" class="btn btn-ghost btn-xs">
+                      No Cover
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Output File Name & Folder (§9) -->
+            <div class="form-field">
+              <label for="output-filename">Output File Name &amp; Destination</label>
+              <div class="output-path-group">
+                <input type="text" id="output-filename" placeholder="episode.mp3" />
+                <button type="button" id="btn-browse-output" class="btn btn-outline btn-sm">
+                  Browse...
+                </button>
+              </div>
+              <div id="output-folder-display" class="output-folder-display"></div>
+            </div>
+
+            <!-- Pre-Build Estimates -->
+            <div class="estimates-bar">
+              <div>
+                <span class="est-label">Total Duration:</span>
+                <strong id="est-duration">0:00</strong>
+              </div>
+              <div>
+                <span class="est-label">Est. MP3 Size:</span>
+                <strong id="est-size">—</strong>
+              </div>
+            </div>
+
+            <!-- Build & Cancel Controls -->
+            <div class="build-actions">
+              <button type="submit" id="btn-build" class="btn btn-primary btn-lg" disabled>
+                ▸ Build Publish-Ready Episode
+              </button>
+              <button type="button" id="btn-cancel-build" class="btn btn-danger btn-lg hidden">
+                ■ Cancel Build
+              </button>
+            </div>
+          </form>
+
+          <!-- Progress Bar & Stage Status -->
+          <div id="progress-panel" class="progress-panel hidden" aria-live="polite">
+            <div class="progress-header">
+              <span id="progress-stage-label" class="progress-stage">Preparing...</span>
+              <span id="progress-percent-label" class="progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <div id="progress-detail" class="progress-detail"></div>
+          </div>
+
+          <!-- Expandable Scrolling FFmpeg Log (§2 & §3) -->
+          <details id="log-details" class="log-drawer">
+            <summary>FFmpeg, Whisper &amp; Pipeline Subprocess Log (<span id="log-count">0</span> lines)</summary>
+            <pre id="ffmpeg-log-view" class="ffmpeg-log-view"></pre>
+          </details>
+        </section>
+
+        <!-- Result Panel (§3 & §9) -->
+        <section id="result-panel" class="panel result-panel hidden" aria-labelledby="result-heading">
+          <div class="panel-header">
+            <h2 id="result-heading">Build Result</h2>
+            <span id="result-status-badge" class="status-badge">—</span>
+          </div>
+          <div id="result-body" class="result-body"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Content Splitter Modal Dialog (Split Content Segment for Midroll Insertion) -->
+  <dialog id="splitter-dialog" class="modal-dialog" aria-labelledby="splitter-title">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="splitter-title">&#x2702;&#xFE0E; Split Content Segment for Midroll</h2>
+        <button type="button" class="btn btn-ghost btn-sm" commandfor="splitter-dialog" command="close">
+          ✕ Close
+        </button>
+      </div>
+      <p class="modal-subtitle">
+        Listen or scrub to the exact moment where you want to split this content segment. The source file is never modified.
+      </p>
+
+      <div class="modal-body">
+        <div class="splitter-file-banner">
+          <strong id="splitter-filename">—</strong>
+          <span id="splitter-range-badge" class="spec-pill">0:00 – 0:00</span>
+        </div>
+
+        <audio id="splitter-audio-player" controls preload="metadata" style="width:100%; margin: 10px 0;"></audio>
+
+        <div class="form-field">
+          <div class="splitter-slider-header">
+            <label for="splitter-slider">Split Marker Position: <strong id="splitter-readout">00:00.00</strong></label>
+            <button type="button" id="btn-splitter-use-playhead" class="btn btn-outline btn-xs">
+              ⌖ Use Current Playback Time
+            </button>
+          </div>
+          <input
+            type="range"
+            id="splitter-slider"
+            class="brand-slider"
+            min="0"
+            max="100"
+            step="0.1"
+            value="50"
+            aria-valuetext="00:00"
+          />
+        </div>
+
+        <div class="splitter-parts-preview">
+          <div class="part-preview-card">
+            <div class="metric-label">Resulting First Part</div>
+            <div class="metric-val" id="splitter-part1-info">Part 1: 0:00 → 0:00</div>
+          </div>
+          <div class="part-preview-card">
+            <div class="metric-label">Resulting Second Part</div>
+            <div class="metric-val" id="splitter-part2-info">Part 2: 0:00 → 0:00</div>
+          </div>
+        </div>
+
+        <div class="form-field" style="margin-top:12px;">
+          <label>Optional: Insert Midroll Ad Between Split Parts</label>
+          <div class="file-picker-row">
+            <input type="text" id="splitter-midroll-path" readonly placeholder="Leave blank to split only, or choose an ad file..." />
+            <button type="button" id="btn-splitter-pick-ad" class="btn btn-outline btn-sm">
+              Choose Ad...
+            </button>
+            <button type="button" id="btn-splitter-clear-ad" class="btn btn-ghost btn-sm">
+              Clear
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" commandfor="splitter-dialog" command="close">
+          Cancel
+        </button>
+        <button type="button" id="btn-confirm-split" class="btn btn-primary">
+          &#x2702;&#xFE0E; Split Content Here
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Settings Modal Dialog using Declarative Invoker Commands -->
+  <dialog id="settings-dialog" class="modal-dialog" aria-labelledby="settings-title">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="settings-title">Show &amp; Default Assets Settings</h2>
+        <button type="button" class="btn btn-ghost btn-sm" commandfor="settings-dialog" command="close">
+          ✕ Close
+        </button>
+      </div>
+      <p class="modal-subtitle">
+        Pinned Intro and Outro segments can only be replaced here. All settings persist between sessions.
+      </p>
+
+      <div class="modal-body">
+        <div class="form-field">
+          <label for="settings-show-name">Show / Host Name (Artist &amp; Album tag)</label>
+          <input type="text" id="settings-show-name" placeholder="The Wee Dreamtalker" />
+        </div>
+
+        <div class="form-field">
+          <label>Pinned Intro Audio File (Always First)</label>
+          <div class="file-picker-row">
+            <input type="text" id="settings-intro-path" readonly placeholder="No Intro file selected..." />
+            <button type="button" id="btn-settings-pick-intro" class="btn btn-outline btn-sm">
+              Choose Intro...
+            </button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>Pinned Outro Audio File (Always Last)</label>
+          <div class="file-picker-row">
+            <input type="text" id="settings-outro-path" readonly placeholder="No Outro file selected..." />
+            <button type="button" id="btn-settings-pick-outro" class="btn btn-outline btn-sm">
+              Choose Outro...
+            </button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>Default Ad Breaks Folder</label>
+          <div class="file-picker-row">
+            <input type="text" id="settings-ad-folder" readonly placeholder="Default folder for ad dialogs..." />
+            <button type="button" id="btn-settings-pick-ad-folder" class="btn btn-outline btn-sm">
+              Choose Folder...
+            </button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>Default Show Cover Art (JPG or PNG)</label>
+          <div class="file-picker-row">
+            <input type="text" id="settings-cover-path" readonly placeholder="No default cover art set..." />
+            <button type="button" id="btn-settings-pick-cover" class="btn btn-outline btn-sm">
+              Choose Cover...
+            </button>
+            <button type="button" id="btn-settings-clear-cover" class="btn btn-ghost btn-sm">
+              Clear
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" id="btn-save-settings" class="btn btn-primary" commandfor="settings-dialog" command="close">
+          Save &amp; Apply Settings
+        </button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Overwrite Confirmation Modal Dialog (§9 Never silently overwrite an existing file) -->
+  <dialog id="overwrite-dialog" class="modal-dialog" aria-labelledby="overwrite-title">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="overwrite-title">Output File Already Exists</h2>
+      </div>
+      <div class="modal-body">
+        <p id="overwrite-message"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-overwrite-cancel" class="btn btn-ghost">Cancel</button>
+        <button type="button" id="btn-overwrite-Origin" class="btn btn-outline">Overwrite Existing</button>
+        <button type="button" id="btn-overwrite-version" class="btn btn-primary">Save with Version Suffix</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="../../dist/ui/renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build and Packaging Outputs
+dist/
+build/
+release/
+*.tmp
+*.log
+
+# Binaries and Models (downloaded via scripts / releases)
+bin/darwin/*
+!bin/darwin/whisper/
+bin/linux/*
+!bin/linux/whisper/
+bin/win32/*
+!bin/win32/whisper/
+bin/models/*
+!bin/models/.gitkeep
+
+# Temporary / OS files
+.DS_Store
+Thumbs.db
+*.bak
+scratch/*.wav
+scratch/*.mp3
+scratch/*.srt
+scratch/*.vtt
+scratch/*.json
+scratch/*.md
+!scratch/test_*.js
+!scratch/verify_*.js
